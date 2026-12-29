@@ -1,0 +1,33 @@
+// Function definition
+let some_func = fn name, age {
+    print("Hello " + name + ", you are " + age + " years old!");
+};
+
+// Function calling
+some_func("Colby", 24); // Prints: "Hello Colby, you are 24 years old!"
+
+
+// Object creation, constructor like function manually creates object
+let Person = fn name, age {
+    return struct {
+        .name = name,
+        .age = age,
+        .birthday = fn this {
+            this.age = this.age + 1
+        },
+        .to_string = fn this {
+            return this.name + ", " + this.age;
+        }
+    };
+};
+
+let p = Person("Colby", 24);
+print(p->to_string()); // Prints "Colby, 24", syntactically this decompresses down to: "p.to_string(p)" '->' operator calls function and passes itself to function
+
+
+// Creates new array
+let arr = [1, 2, 3, 4, 5];
+// No for-each looping, at least not yet in language. Manual iteration
+for i = 0; i < arr.length; i += 1 {
+    print(arr[i]);
+}
