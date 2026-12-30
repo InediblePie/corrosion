@@ -1,4 +1,4 @@
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TokenType {
     StringLiteral(String),
     IntLiteral(String),
@@ -6,8 +6,12 @@ pub enum TokenType {
     Ident(String),
     Plus,
     Minus,
-    Times,
+    Mult,
     Div,
+    PlusAssign,
+    MinusAssign,
+    MultAssign,
+    DivAssign,
     LessThan,
     LessThanEq,
     GreaterThan,
@@ -28,6 +32,10 @@ pub enum TokenType {
     Fn,
     Return,
     Struct,
+    For,
+    If,
+    Else,
+    While,
 }
 
 #[derive(Clone, Debug)]

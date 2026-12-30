@@ -7,7 +7,7 @@ pub struct Lexer {
     line: i32,
     // Index in source where the current line begins
     line_start: usize,
-    // Position in the line where the current token starts
+    // Column (starting at 1) where the current token starts
     tok_start: i32,
     line_str: String,
     tok: String,
@@ -37,7 +37,7 @@ impl Lexer {
         Err(LexerError {
             message: String::from(message),
             line: self.line,
-            line_len: self.tok_start + 1,
+            line_len: self.tok_start,
             line_str: self.line_str.clone(),
         })
     }
@@ -50,6 +50,13 @@ impl Lexer {
             line_len: self.tok_start,
             line_str: self.line_str.clone(),
         }))
+    }
+
+    // For two-character operators, also records the second character
+    fn return_two_char_tok(&mut self, t: TokenType) -> Option<Result<Token, LexerError>> {
+        self.it += 1;
+        self.line_str.push(self.source[self.it]);
+        self.return_tok_with_val(t)
     }
 
     // Pushes current char to tok and line_str
@@ -102,6 +109,7 @@ impl Lexer {
                     Some('\\') => self.tok.push('\\'),
                     Some('r') => self.tok.push('\r'),
                     Some('n') => self.tok.push('\n'),
+                    Some('t') => self.tok.push('\t'),
                     Some('"') => self.tok.push('"'),
                     Some(v) => {
                         self.line_str.push(v);
@@ -157,10 +165,14 @@ impl Lexer {
                     return self.throw_error("Not a valid float, more than 1 decimal");
                 }
                 is_float = true;
+                if !self.source.get(self.it + 1).is_some_and(char::is_ascii_digit) {
+                    self.line_str.push(cur);
+                    return self.throw_error("Not a valid float, expected a digit after the decimal");
+                }
             } else if cur == '_' || cur.is_alphabetic() {
                 self.line_str.push(cur);
                 return self.throw_error("Invalid number, cannot contain letters");
-            } else if !cur.is_numeric() {
+            } else if !cur.is_ascii_digit() {
                 break;
             }
 
@@ -202,6 +214,10 @@ impl Lexer {
             "fn" => TokenType::Fn,
             "return" => TokenType::Return,
             "struct" => TokenType::Struct,
+            "for" => TokenType::For,
+            "if" => TokenType::If,
+            "else" => TokenType::Else,
+            "while" => TokenType::While,
             _ => TokenType::Ident(self.tok.clone()),
         };
 
@@ -237,14 +253,14 @@ impl Iterator for Lexer {
                 self.it += 1;
                 continue;
             }
-            self.tok_start = (self.it - self.line_start) as i32;
+            self.tok_start = (self.it - self.line_start) as i32 + 1;
 
             // String literal check
             if self.source[self.it] == '"' {
                 return Some(self.string_literal());
             }
             // Number literal check handles both int and float types
-            if self.source[self.it].is_numeric() {
+            if self.source[self.it].is_ascii_digit() {
                 return Some(self.number_literal());
             }
 
@@ -255,15 +271,27 @@ impl Iterator for Lexer {
                 "}" => return self.return_tok_with_val(TokenType::CloseBrace),
                 "[" => return self.return_tok_with_val(TokenType::OpenBrack),
                 "]" => return self.return_tok_with_val(TokenType::CloseBrack),
-                "+" => return self.return_tok_with_val(TokenType::Plus),
+                "+" => {
+                    if self.next == Some('=') {
+                        return self.return_two_char_tok(TokenType::PlusAssign);
+                    }
+                    return self.return_tok_with_val(TokenType::Plus);
+                }
                 "-" => {
-                    if self.next.is_some() && self.next.unwrap() == '>' {
-                        self.it += 1;
-                        return self.return_tok_with_val(TokenType::Arrow);
+                    if self.next == Some('>') {
+                        return self.return_two_char_tok(TokenType::Arrow);
+                    }
+                    if self.next == Some('=') {
+                        return self.return_two_char_tok(TokenType::MinusAssign);
                     }
                     return self.return_tok_with_val(TokenType::Minus);
                 }
-                "*" => return self.return_tok_with_val(TokenType::Times),
+                "*" => {
+                    if self.next == Some('=') {
+                        return self.return_two_char_tok(TokenType::MultAssign);
+                    }
+                    return self.return_tok_with_val(TokenType::Mult);
+                }
                 "/" => {
                     if self.next.is_some() && self.next.unwrap() == '/' {
                         self.it += 2;
@@ -272,21 +300,21 @@ impl Iterator for Lexer {
                         }
                         self.tok.clear();
                         continue;
+                    } else if self.next == Some('=') {
+                        return self.return_two_char_tok(TokenType::DivAssign);
                     } else {
                         return self.return_tok_with_val(TokenType::Div);
                     }
                 }
                 "<" => {
-                    if self.next.is_some() && self.next.unwrap() == '=' {
-                        self.it += 1;
-                        return self.return_tok_with_val(TokenType::LessThanEq);
+                    if self.next == Some('=') {
+                        return self.return_two_char_tok(TokenType::LessThanEq);
                     }
                     return self.return_tok_with_val(TokenType::LessThan);
                 }
                 ">" => {
-                    if self.next.is_some() && self.next.unwrap() == '=' {
-                        self.it += 1;
-                        return self.return_tok_with_val(TokenType::GreaterThanEq);
+                    if self.next == Some('=') {
+                        return self.return_two_char_tok(TokenType::GreaterThanEq);
                     }
                     return self.return_tok_with_val(TokenType::GreaterThan);
                 }
@@ -303,7 +331,8 @@ impl Iterator for Lexer {
                 return self.identifier();
             }
 
-            self.it += 1;
+            let message = format!("Unexpected character '{}'", self.source[self.it]);
+            return Some(self.throw_error(&message));
         }
 
         None

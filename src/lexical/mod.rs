@@ -1,6 +1,9 @@
 pub mod lexer;
 pub mod token;
 
+#[cfg(test)]
+mod tests;
+
 use std::error;
 use std::fmt;
 
